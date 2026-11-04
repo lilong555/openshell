@@ -1551,6 +1551,10 @@ impl PodmanComputeDriver {
                                     self.config.userns.as_deref(),
                                 ),
                             child_env,
+                            process_exec_events: sandbox
+                                .spec
+                                .as_ref()
+                                .is_some_and(|spec| spec.process_exec_events),
                             launch_authentication: &launch_authentication,
                         },
                     )?;
@@ -2171,6 +2175,7 @@ impl PodmanComputeDriver {
                             self.config.userns.as_deref(),
                         ),
                     child_env: restart_metadata.child_env,
+                    process_exec_events: restart_metadata.process_exec_events,
                     launch_authentication: launch_authentication.as_ref().expect("checked above"),
                 })?;
             self.client
@@ -4479,6 +4484,7 @@ mod tests {
             generation: "generation-1".to_string(),
             workload_identity: identity,
             child_env: HashMap::new(),
+            process_exec_events: false,
         })
         .unwrap();
         let mut header = tar::Header::new_gnu();

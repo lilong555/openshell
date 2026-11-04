@@ -121,6 +121,7 @@ async fn restart_rotates_bootstrap_descriptor_and_provisioning_evidence_together
         )
         .unwrap(),
         child_env: HashMap::new(),
+        process_exec_events: false,
     }
     .provision()
     .unwrap();

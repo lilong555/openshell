@@ -93,6 +93,7 @@ impl Fixture {
             host_gateway_ip: None,
             workload_identity: test_workload_identity(),
             child_env: HashMap::new(),
+            process_exec_events: false,
         }
         .provision()
         .unwrap();

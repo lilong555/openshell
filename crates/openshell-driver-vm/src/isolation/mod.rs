@@ -60,6 +60,7 @@ pub struct VmBoundarySpec {
     pub agent_gid: u32,
     pub child_env: HashMap<String, String>,
     pub gpu_requested: bool,
+    pub process_exec_events: bool,
 }
 
 /// The protected guest config and matching host descriptor for one VM.
@@ -123,6 +124,7 @@ impl VmBoundarySpec {
                 workload_identity: workload_identity.clone(),
                 provisioning_evidence: provisioning_evidence.clone(),
                 child_env: self.child_env,
+                process_exec_events: self.process_exec_events,
             },
             runtime_descriptor: SandboxRuntimeDescriptor {
                 boundary_id: self.boundary_id,
@@ -208,6 +210,7 @@ mod tests {
             agent_uid: 1000,
             agent_gid: 1000,
             child_env: HashMap::new(),
+            process_exec_events: false,
             gpu_requested,
         }
         .provision()

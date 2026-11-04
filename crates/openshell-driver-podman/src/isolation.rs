@@ -188,6 +188,8 @@ pub struct RestartMetadata {
     pub(crate) runtime_initiated: bool,
     pub(crate) workload_identity: ResolvedWorkloadIdentity,
     pub(crate) child_env: HashMap<String, String>,
+    #[serde(default)]
+    pub(crate) process_exec_events: bool,
 }
 
 pub struct BootstrapArchivesInput<'a> {
@@ -199,6 +201,7 @@ pub struct BootstrapArchivesInput<'a> {
     pub identity: &'a ResolvedWorkloadIdentity,
     pub allow_extra_supplementary_groups: bool,
     pub child_env: HashMap<String, String>,
+    pub process_exec_events: bool,
     pub launch_authentication: &'a openshell_core::jwt::SandboxLaunchAuthentication,
 }
 
@@ -216,6 +219,7 @@ pub fn bootstrap_archives(
         identity,
         allow_extra_supplementary_groups,
         child_env,
+        process_exec_events,
         launch_authentication,
     } = input;
     launch_authentication.validate().map_err(invalid)?;
@@ -287,6 +291,7 @@ pub fn bootstrap_archives(
         workload_identity: identity.clone(),
         provisioning_evidence: provisioning_evidence.clone(),
         child_env: child_env.clone(),
+        process_exec_events,
     };
     let runtime_descriptor = SandboxRuntimeDescriptor {
         boundary_id: sandbox_id.into(),
@@ -341,6 +346,7 @@ pub fn bootstrap_archives(
         generation: generation.to_string(),
         workload_identity: identity.clone(),
         child_env,
+        process_exec_events,
     };
     supervisor.file(
         RESTART_METADATA_PATH,
@@ -562,6 +568,7 @@ mod tests {
             identity: &identity,
             allow_extra_supplementary_groups: false,
             child_env: child_env.clone(),
+            process_exec_events: true,
             launch_authentication: &authentication,
         })
         .unwrap();
@@ -605,6 +612,16 @@ mod tests {
             runtime_descriptor.provisioning_evidence
         );
         assert_eq!(config.workload_identity, identity);
+        assert!(config.process_exec_events);
+        let restart: RestartMetadata = serde_json::from_slice(
+            supervisor
+                .get(&PathBuf::from(
+                    RESTART_METADATA_PATH.trim_start_matches('/'),
+                ))
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(restart.process_exec_events);
         assert_eq!(
             runtime_descriptor.host_gateway_ip,
             Some("127.0.0.1".parse().unwrap())

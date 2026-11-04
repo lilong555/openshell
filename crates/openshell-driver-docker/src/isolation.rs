@@ -79,6 +79,7 @@ pub struct DockerBoundarySpec {
     pub host_gateway_ip: Option<IpAddr>,
     pub workload_identity: ResolvedWorkloadIdentity,
     pub child_env: HashMap<String, String>,
+    pub process_exec_events: bool,
 }
 
 /// Protected container config and matching host descriptor.
@@ -118,6 +119,7 @@ impl DockerBoundarySpec {
                 workload_identity: self.workload_identity.clone(),
                 provisioning_evidence: provisioning_evidence.clone(),
                 child_env: self.child_env,
+                process_exec_events: self.process_exec_events,
             },
             runtime_descriptor: SandboxRuntimeDescriptor {
                 boundary_id: self.boundary_id,
@@ -204,6 +206,7 @@ mod tests {
             )
             .unwrap(),
             child_env: HashMap::new(),
+            process_exec_events: false,
         }
         .provision()
         .unwrap();

@@ -4922,6 +4922,10 @@ async fn prepare_docker_boundary_files(
         host_gateway_ip: config.host_gateway_ip,
         workload_identity: workload_identity.clone(),
         child_env: docker_child_environment(sandbox),
+        process_exec_events: sandbox
+            .spec
+            .as_ref()
+            .is_some_and(|spec| spec.process_exec_events),
     }
     .provision()
     .map_err(|error| Status::failed_precondition(error.to_string()))?;

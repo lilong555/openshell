@@ -2132,6 +2132,10 @@ impl VmDriver {
             agent_gid: sandbox_owner_state.gid,
             child_env: merged_environment(&sandbox),
             gpu_requested: is_gpu,
+            process_exec_events: sandbox
+                .spec
+                .as_ref()
+                .is_some_and(|spec| spec.process_exec_events),
         }
         .provision()
         .map_err(|error| Status::failed_precondition(error.to_string()))?;
