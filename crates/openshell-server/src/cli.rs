@@ -21,7 +21,10 @@ use crate::certgen;
 use crate::compute::driver_config::GuestTlsPaths;
 use crate::config_file::{self, ConfigFile, GatewayFileSection};
 use crate::defaults::{self, LocalTlsPaths};
-use crate::{ComputeDriverRegistry, ServerStartupConfig, run_server, tracing_bus::TracingLogBus};
+use crate::{
+    ComputeDriverRegistry, ServerStartupConfig, record_forwarder::SandboxRecordForwarder,
+    run_server,
+};
 
 /// `OpenShell` gateway process - gRPC and HTTP server with protocol multiplexing.
 ///
@@ -1024,7 +1027,7 @@ async fn run_from_args(
         tracing::debug!("gateway OCSF identity already initialized, keeping existing");
     }
 
-    let tracing_log_bus = TracingLogBus::new();
+    let record_forwarder = SandboxRecordForwarder::new();
     let ocsf_log = prepared
         .config_file
         .as_ref()
@@ -1057,7 +1060,7 @@ async fn run_from_args(
         &EnvFilter::try_from_default_env()
             .unwrap_or_else(|_| EnvFilter::new(&prepared.config.log_level))
             .to_string(),
-        &tracing_log_bus,
+        &record_forwarder,
         ocsf_log.as_ref(),
         otlp_export.as_ref(),
         compute_driver_tracing,
@@ -1206,7 +1209,7 @@ async fn run_from_args(
 
     let result = Box::pin(run_server(
         prepared,
-        tracing_log_bus,
+        record_forwarder,
         compute_drivers,
         metrics_recorder,
     ))
