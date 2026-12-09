@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Substrate microVM qualification (fork only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: substrate-qualification
+  cancel-in-progress: false
+jobs:
+  microvm:
+    if: github.repository == 'lilong555/openshell'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GOMAXPROCS: '4'
+      GOFLAGS: '-p=4'
+      ATE_CREDENTIAL_PROVIDER: '{"name":"k8s.io"}'
+      ATE_INGRESS_ALLOWED_SPIFFE_IDS: spiffe://cluster.local/ns/ate-system/sa/atenet-client
+      ATE_IMAGE_REPO: ghcr.io/agent-substrate/substrate
+      ATE_IMAGE_TAG: v1.0.1
+      NO_DEV_ENV: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: agent-substrate/substrate
+          ref: 20778a6dbb01f13024642851bb592bf67c9fec05
+          path: substrate
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: substrate/go.mod
+          cache: false
+      - name: Verify KVM and record runner
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          uname -a | tee evidence/kernel.txt
+          lscpu > evidence/cpu.txt
+          free -h > evidence/memory.txt
+          df -h > evidence/disk.txt
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          uv run --no-project --python 3.11 - <<'PY' | tee evidence/kvm.json
+          import fcntl, json, os
+          with open('/dev/kvm', 'rb+', buffering=0) as kvm:
+              version = fcntl.ioctl(kvm, 0xAE00, 0)
+              vm = fcntl.ioctl(kvm, 0xAE01, 0)
+              os.close(vm)
+          assert version == 12
+          print(json.dumps({'api_version': version, 'create_vm': 'passed'}))
+          PY
+      - name: Download and verify OpenShell runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime
+          gh release download v0.1.12 -R ai-openshell/openshell -D runtime \
+            -p openshell-sandbox-x86_64-unknown-linux-musl.tar.gz \
+            -p openshell-sandbox-checksums-sha256.txt
+          cd runtime
+          grep 'openshell-sandbox-x86_64-unknown-linux-musl.tar.gz$' openshell-sandbox-checksums-sha256.txt | sha256sum -c -
+          tar -xzf openshell-sandbox-x86_64-unknown-linux-musl.tar.gz
+          cp openshell-sandbox ../.github/validation/substrate/
+          sha256sum openshell-sandbox > ../evidence/openshell-binary.sha256
+      - name: Build Substrate installer and CLI
+        working-directory: substrate
+        run: |
+          go build -o bin/ate-setup ./cmd/ate-setup
+          go build -o bin/kubectl-ate ./cmd/kubectl-ate
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - name: Create KVM-enabled kind cluster
+        working-directory: substrate
+        run: hack/create-kind-cluster.sh 2>&1 | tee ../evidence/cluster.log
+      - name: Install released Substrate control plane
+        working-directory: substrate
+        run: |
+          bin/ate-setup --kind --sandbox-classes=microvm --rollout-timeout=300s deploy ate-system 2>&1 | tee ../evidence/install.log
+      - name: Publish test workload to runner-local registry
+        run: |
+          docker build -t localhost:5001/openshell-qualification:ci .github/validation/substrate
+          docker push localhost:5001/openshell-qualification:ci
+          docker image inspect localhost:5001/openshell-qualification:ci --format '{{json .RepoDigests}}' > evidence/workload-image.json
+      - name: Test qualification and retained state
+        run: uv run --no-project --python 3.11 .github/validation/substrate/validate.py 2>&1 | tee evidence/validation.log
+      - name: Collect cluster diagnostics
+        if: always()
+        run: |
+          kubectl get nodes -o wide > evidence/nodes.txt 2>&1 || true
+          kubectl get pods -A -o wide > evidence/pods.txt 2>&1 || true
+          kubectl get events -A --sort-by=.lastTimestamp > evidence/events.txt 2>&1 || true
+          for ns in ate-system openshell-validation; do
+            kubectl get pods -n "$ns" -o name 2>/dev/null | while read -r pod; do
+              kubectl logs -n "$ns" "$pod" --all-containers --tail=200 > "evidence/${ns}-${pod#pod/}.log" 2>&1 || true
+            done
+          done
+          git rev-parse HEAD > evidence/workflow-commit.txt
+          git -C substrate rev-parse HEAD > evidence/substrate-commit.txt
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openshell-substrate-microvm-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Delete disposable cluster
+        if: always()
+        working-directory: substrate
+        run: hack/kind.sh delete cluster --name kind
