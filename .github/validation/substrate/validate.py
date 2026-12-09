@@ -133,7 +133,7 @@ def run_case(fidelity):
     }
     path = EVIDENCE / f'template-{name}.json'
     path.write_text(json.dumps(template, indent=2))
-    ate('create', 'actor-template', '-f', str(path))
+    command('kubectl-ate', 'create', 'actor-template', '-f', str(path), '-o', 'json', json_output=True)
     created = ate('create', 'actor', name, '--template', name)
     ate('resume', 'actor', name)
     process, log = start_proxy(name)
