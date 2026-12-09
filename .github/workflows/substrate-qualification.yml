@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 concurrency:
   group: substrate-qualification
   cancel-in-progress: false
@@ -88,6 +91,9 @@ jobs:
           docker image inspect localhost:5001/openshell-qualification:ci --format '{{json .RepoDigests}}' > evidence/workload-image.json
       - name: Test qualification and retained state
         run: uv run --no-project --python 3.11 .github/validation/substrate/validate.py 2>&1 | tee evidence/validation.log
+      - name: Require complete passing evidence
+        if: ${{ !cancelled() }}
+        run: uv run --no-project --python 3.11 .github/validation/substrate/verify_results.py evidence
       - name: Collect cluster diagnostics
         if: always()
         run: |

@@ -119,11 +119,13 @@ def deploy():
 
 def run_case(fidelity):
     name = fidelity.lower()
+    image = json.loads((EVIDENCE / 'workload-image.json').read_text())[0]
+    require('@sha256:' in image, 'test image must be digest-pinned')
     template = {
         'metadata': {'atespace': NAMESPACE, 'name': name},
         'workerSelector': {'matchLabels': {'workload': 'openshell-validation'}},
         'containers': [{
-            'name': 'probe', 'image': 'localhost:5001/openshell-qualification:ci',
+            'name': 'probe', 'image': image,
             'wakeupProbe': {'httpGet': {'path': '/state', 'port': 8080}, 'timeoutSeconds': 120},
             'securityContext': {'capabilities': {'drop': ['ALL'], 'add': ['SETPCAP', 'SETUID', 'SETGID']}},
         }],
