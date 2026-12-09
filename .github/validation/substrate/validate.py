@@ -144,6 +144,7 @@ def run_case(fidelity):
         results['fresh_qualification'] = qualify(name + '-fresh')
         marker = str(uuid.uuid4())
         initial = http('/arm', marker)
+        (EVIDENCE / f'armed-{name}.json').write_text(json.dumps(initial, indent=2))
         require(initial['marker'] == marker, 'arming failed')
         if fidelity == 'MEMORY':
             for i in range(3):
@@ -176,6 +177,7 @@ def run_case(fidelity):
     process, log = start_proxy(clone)
     try:
         state = http('/state')
+        (EVIDENCE / f'clone-{name}.json').write_text(json.dumps(state, indent=2))
         results['clone_state'] = state
         results['clone_uid'] = restored['metadata']['uid']
         require(state['file_marker'] == marker, 'filesystem marker lost')

@@ -23,7 +23,7 @@ def serve(host: str, port: int) -> None:
         def send_state(self) -> None:
             with lock:
                 snapshot = dict(state)
-            disk = Path('/tmp/openshell-retention-marker')
+            disk = Path('/opt/openshell-retention-marker')
             snapshot['file_marker'] = disk.read_text() if disk.exists() else None
             body = json.dumps(snapshot).encode()
             self.send_response(200)
@@ -70,7 +70,7 @@ def serve(host: str, port: int) -> None:
             with lock:
                 state["marker"] = marker
                 state["ticks"] = 0
-            Path('/tmp/openshell-retention-marker').write_text(marker)
+            Path('/opt/openshell-retention-marker').write_text(marker)
             self.send_state()
 
         def log_message(self, *_args: object) -> None:
